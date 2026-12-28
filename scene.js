@@ -82,7 +82,7 @@
       float glass = 1.12 - (d + flute * 0.34 + q.y * 0.10);
       vec3 inner = ramp(glass);
       inner += (0.5 - abs(flute)) * 0.10;
-      inner += exp(sd * 60.0) * 0.16;
+      inner += exp(min(sd, 0.0) * 60.0) * 0.16; // clamped: far outside the bolt this would overflow to black
       inner = mix(inner, CREAM, max(smoothstep(0.12, 0.55, uZoom), uFlash));
 
       // warm light spills out of the bolt
