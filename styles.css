@@ -299,6 +299,7 @@ html:not(.anim) .tech-row ul + ul { display: none; }
 .contact-details a, .footer-inner a { text-decoration: none; }
 .contact-details a:hover, .footer-inner a:hover { text-decoration: underline; text-underline-offset: .2em; }
 .ig-link { display: inline-flex; align-items: center; gap: .5rem; }
+.ig-link span { min-width: 0; overflow-wrap: anywhere; }
 .ig-link svg { width: 1.25rem; height: 1.25rem; flex: none; }
 
 .contact-form {
