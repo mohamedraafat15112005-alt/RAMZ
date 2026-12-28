@@ -74,11 +74,8 @@
   $$('.feat, .tech-row').forEach((el) => live.observe(el));
 
   /* ---------- Contact form ---------- */
-  // Requests go straight to RAMZ's Gmail through Web3Forms.
-  // The access key only lets someone send messages to RAMZ's inbox, so it is safe in public code.
-  const FORM_ENDPOINT = 'https://api.web3forms.com/submit';
-  const WEB3FORMS_KEY = 'cd57a4ce-d76e-4da2-9b2f-a33cd4508df8';
-  // Every request is also saved to RAMZ's Google Form, which fills the shared Google Sheet.
+  // Requests go to RAMZ's Google Form, which fills the shared Google Sheet.
+  // An Apps Script on that sheet (Extensions > Apps Script) emails the RAMZ team about each one.
   // If a question is deleted and added again in the Google Form, its entry number here must be updated.
   const GOOGLE_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScQmoM0_-DQbhqabzNDzSgIQbTXbIRWdVIgN9nBw_0ZQkGkgQ/formResponse';
   const GOOGLE_FIELDS = {
@@ -88,11 +85,11 @@
     company: 'entry.1999292319',
     message: 'entry.912592503',
   };
-  const saveToSheet = (d) => {
+  const sendRequest = (d, signal) => {
     const body = new URLSearchParams();
     Object.entries(GOOGLE_FIELDS).forEach(([field, entry]) => body.set(entry, String(d.get(field) || '').trim()));
-    // Google does not let a website read its answer, so the visitor's message depends on the email only
-    fetch(GOOGLE_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
+    // Google does not let a website read its answer, so only a failed connection can be reported to the visitor
+    return fetch(GOOGLE_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body, signal });
   };
   const form = $('#contact-form');
   const status = $('.form-status', form);
@@ -131,34 +128,14 @@
     }
     const d = new FormData(form);
     if (d.get('_honey')) return; // filled in by a spam bot
-    const company = String(d.get('company') || '').trim();
-    const payload = {
-      access_key: WEB3FORMS_KEY,
-      subject: `New ${d.get('type')} project from ${d.get('name')}${company ? ` (${company})` : ''}`,
-      from_name: 'RAMZ website',
-      replyto: d.get('email'),
-      'Project type': d.get('type'),
-      name: d.get('name'),
-      email: d.get('email'),
-      company: company || '-',
-      message: d.get('message'),
-    };
     form.classList.add('is-sending');
     submitBtn.disabled = true;
     submitLabel.textContent = 'Sending...';
     setStatus('');
-    saveToSheet(d);
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(), 25000); // never leave a visitor waiting
     try {
-      const res = await fetch(FORM_ENDPOINT, {
-        signal: timer.signal,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok || String(out.success) !== 'true') throw new Error(out.message || 'Request failed');
+      await sendRequest(d, timer.signal);
       const first = String(d.get('name')).trim().split(/\s+/)[0];
       form.reset();
       $$('[aria-invalid]', form).forEach((f) => f.removeAttribute('aria-invalid'));
