@@ -1,7 +1,7 @@
 /* RAMZ: the logo gradient, alive, with the lightning bolt from the Z cut out of it in ribbed glass.
    script.js drives it through window.RAMZ:
      intro 0..1  the bolt strikes in
-     zoom  0..1  the bolt grows until its cream light fills the screen
+     zoom  0..1  the bolt grows into a doorway to the next section
      end   0..1  calmer, darker version behind the contact form and footer */
 (() => {
   const root = document.documentElement;
@@ -22,6 +22,7 @@
     const vec3 AMBER = vec3(0.933, 0.608, 0.345);
     const vec3 PEACH = vec3(0.996, 0.827, 0.690);
     const vec3 CREAM = vec3(0.984, 0.961, 0.914);
+    const vec3 INK   = vec3(0.208, 0.063, 0.227); // same as --ink, the next section
 
     vec3 ramp(float d) {
       vec3 c = mix(PLUM, RED, smoothstep(0.10, 0.62, d));
@@ -83,12 +84,13 @@
       vec3 inner = ramp(glass);
       inner += (0.5 - abs(flute)) * 0.10;
       inner += exp(min(sd, 0.0) * 60.0) * 0.16; // clamped: far outside the bolt this would overflow to black
-      inner = mix(inner, CREAM, max(smoothstep(0.12, 0.55, uZoom), uFlash));
+      inner = mix(inner, INK, smoothstep(0.12, 0.55, uZoom));
+      inner = mix(inner, CREAM, uFlash);
 
       // warm light spills out of the bolt
       col += AMBER * exp(-max(sd, 0.0) * 7.0) * (0.10 * uIntro + 0.5 * uFlash) * (1.0 - uEnd) * (1.0 - uZoom);
 
-      // fine grain hides banding; it must vanish when the screen is pure cream
+      // fine grain hides banding; it stays outside the bolt so the next section joins without a seam
       float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
       col += grain * 0.022;
       gl_FragColor = vec4(mix(col, inner, inside), 1.0);

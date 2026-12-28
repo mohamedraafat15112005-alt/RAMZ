@@ -42,7 +42,7 @@
     scene.end = atEnd ? 1 : 0;
     scene.covered = !atEnd && hero.getBoundingClientRect().bottom < -vh * 0.2;
     if (!ANIM) scene.draw?.();
-    let tone = zoom > 0.72 ? 'light' : 'dark';
+    let tone = 'dark';
     toned.forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.top <= 48 && r.bottom > 48) tone = el.dataset.tone;
@@ -90,6 +90,15 @@
   form.addEventListener('input', (e) => {
     if (e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim()) e.target.setAttribute('aria-invalid', 'false');
   });
+  // The bolt fills as the required fields are completed
+  const charge = () => {
+    const need = $$('[required]', form);
+    const done = need.filter((f) => f.value.trim() && f.checkValidity()).length;
+    form.style.setProperty('--charge', (0.1 + 0.9 * done / need.length).toFixed(2));
+  };
+  form.addEventListener('input', charge);
+  form.addEventListener('reset', () => setTimeout(charge));
+  charge();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (form.classList.contains('is-sending')) return;
@@ -251,12 +260,16 @@
 
   /* ---------- Work: pictures open out of the bolt ---------- */
   const BOLT = 'polygon(56.7% 20%, 66.3% 20%, 54.8% 48.3%, 58.5% 48.3%, 43.1% 80%, 33.7% 80%, 44.9% 51.7%, 41.2% 51.7%)';
-  const FULL = 'polygon(0% 0%, 100% 0%, 100% 48.3%, 100% 48.3%, 100% 100%, 0% 100%, 0% 51.7%, 0% 51.7%)';
+  const FRAME = 'polygon(0% 0%, 94% 0%, 91.5% 46%, 100% 46%, 100% 100%, 6% 100%, 8.5% 54%, 0% 54%)';
   $$('.project').forEach((p) => {
     const art = $('.project-art', p);
     gsap.fromTo(art, { clipPath: BOLT }, {
-      clipPath: FULL, ease: 'power2.inOut',
+      clipPath: FRAME, ease: 'power2.inOut',
       scrollTrigger: { trigger: art, start: 'top 80%', end: 'top 22%', scrub: 0.5 },
+    });
+    gsap.fromTo($('.project-slab', p), { clipPath: BOLT }, {
+      clipPath: FRAME, ease: 'power2.inOut',
+      scrollTrigger: { trigger: art, start: 'top 70%', end: 'top 14%', scrub: 0.5 },
     });
     gsap.fromTo($('img', art), { scale: 1.35 }, {
       scale: 1, ease: 'none', scrollTrigger: { trigger: art, start: 'top 80%', end: 'bottom 60%', scrub: 0.5 },
