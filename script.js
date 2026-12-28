@@ -78,6 +78,22 @@
   // The access key only lets someone send messages to RAMZ's inbox, so it is safe in public code.
   const FORM_ENDPOINT = 'https://api.web3forms.com/submit';
   const WEB3FORMS_KEY = 'cd57a4ce-d76e-4da2-9b2f-a33cd4508df8';
+  // Every request is also saved to RAMZ's Google Form, which fills the shared Google Sheet.
+  // If a question is deleted and added again in the Google Form, its entry number here must be updated.
+  const GOOGLE_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScQmoM0_-DQbhqabzNDzSgIQbTXbIRWdVIgN9nBw_0ZQkGkgQ/formResponse';
+  const GOOGLE_FIELDS = {
+    type: 'entry.1882442751',
+    name: 'entry.219790216',
+    email: 'entry.1407142976',
+    company: 'entry.1999292319',
+    message: 'entry.912592503',
+  };
+  const saveToSheet = (d) => {
+    const body = new URLSearchParams();
+    Object.entries(GOOGLE_FIELDS).forEach(([field, entry]) => body.set(entry, String(d.get(field) || '').trim()));
+    // Google does not let a website read its answer, so the visitor's message depends on the email only
+    fetch(GOOGLE_FORM, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
+  };
   const form = $('#contact-form');
   const status = $('.form-status', form);
   const submitBtn = $('button[type="submit"]', form);
@@ -131,6 +147,7 @@
     submitBtn.disabled = true;
     submitLabel.textContent = 'Sending...';
     setStatus('');
+    saveToSheet(d);
     const timer = new AbortController();
     const timeout = setTimeout(() => timer.abort(), 25000); // never leave a visitor waiting
     try {
