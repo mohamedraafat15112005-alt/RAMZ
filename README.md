@@ -1,7 +1,8 @@
-# MARG — Digital Future
+# RAMZ: Empowering Digital Growth
 
-Website for MARG, a studio that designs and builds websites, web apps and mobile apps.
+Website for RAMZ, a studio that designs and develops websites, web apps and mobile apps.
 
-Live site: https://mohamedraafat15112005-alt.github.io/marg/
+Plain HTML, CSS and JavaScript, no build step. Animations use GSAP, ScrollTrigger and Lenis (loaded from jsDelivr).
+`scene.js` draws the logo gradient and the lightning bolt with WebGL. The contact form sends through Web3Forms.
 
-Plain HTML, CSS and JavaScript. Animations use GSAP, ScrollTrigger and Lenis (loaded from jsDelivr); the background is a small WebGL shader in `scene.js`.
+If the site moves to a new address, update the URLs in the `<head>` of `index.html`, `sitemap.xml` and `robots.txt`.

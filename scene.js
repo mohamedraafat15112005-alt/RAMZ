@@ -1,98 +1,97 @@
-/* MARG — fluid gradient background.
-   The logo's colours flow like silk behind the page. The pointer pulls and swirls them,
-   and the colours warm from night toward sunrise as you scroll. Plain WebGL, no 3D. */
+/* RAMZ: the logo gradient, alive, with the lightning bolt from the Z cut out of it in ribbed glass.
+   script.js drives it through window.RAMZ:
+     intro 0..1  the bolt strikes in
+     zoom  0..1  the bolt grows until its cream light fills the screen
+     end   0..1  calmer, darker version behind the contact form and footer */
+(() => {
+  const root = document.documentElement;
+  const canvas = document.querySelector('.scene');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = (window.RAMZ = { intro: reduced ? 1 : 0, zoom: 0, end: 0, flash: 0, covered: false, ready: false });
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  if (!gl) { canvas.remove(); return; } // the CSS gradient on <body> takes over
 
-const canvas = document.querySelector('.webgl');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Phones and low-power devices get a lighter version of the same look
-const LIGHT = innerWidth < 760 || (navigator.hardwareConcurrency || 8) <= 4;
-const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-
-if (!gl) {
-  canvas.remove(); // the CSS aurora behind still gives colour
-} else {
-  document.documentElement.classList.add('has-fluid');
-  run();
-}
-
-function run() {
-  const vert = `
-    attribute vec2 aPos;
-    void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
-
+  const vert = 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }';
   const frag = `
-    precision mediump float;
-    #define OCTAVES ${LIGHT ? 3 : 4}
-    uniform vec2 uRes;
-    uniform float uTime;
-    uniform vec2 uMouse;      // 0..1, y up
-    uniform float uMouseForce;
-    uniform float uScroll;    // 0..1 down the page
+    precision highp float;
+    uniform vec2 uRes, uMouse;
+    uniform float uTime, uIntro, uZoom, uEnd, uFlash;
 
-    const vec3 NIGHT = vec3(0.000, 0.043, 0.133);
-    const vec3 DEEP  = vec3(0.004, 0.133, 0.310);
-    const vec3 NAVY  = vec3(0.000, 0.204, 0.471);
-    const vec3 SKY   = vec3(0.184, 0.498, 0.659);
-    const vec3 TEAL  = vec3(0.290, 0.639, 0.710);
-    const vec3 SAGE  = vec3(0.663, 0.745, 0.612);
-    const vec3 DAWN  = vec3(1.000, 0.835, 0.518);
+    const vec3 PLUM  = vec3(0.282, 0.071, 0.298);
+    const vec3 RED   = vec3(0.655, 0.192, 0.278);
+    const vec3 AMBER = vec3(0.933, 0.608, 0.345);
+    const vec3 PEACH = vec3(0.996, 0.827, 0.690);
+    const vec3 CREAM = vec3(0.984, 0.961, 0.914);
 
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float noise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+    vec3 ramp(float d) {
+      vec3 c = mix(PLUM, RED, smoothstep(0.10, 0.62, d));
+      c = mix(c, AMBER, smoothstep(0.60, 0.86, d));
+      return mix(c, PEACH, smoothstep(0.84, 1.02, d));
     }
-    float fbm(vec2 p) {
-      float v = 0.0, a = 0.5;
-      mat2 r = mat2(0.8, 0.6, -0.6, 0.8);
-      for (int i = 0; i < OCTAVES; i++) { v += a * noise(p); p = r * p * 2.02 + 3.1; a *= 0.5; }
-      return v;
+
+    // signed distance to the bolt, using the exact corners from the logo
+    void edge(vec2 p, vec2 vi, vec2 vj, inout float d, inout float s) {
+      vec2 e = vj - vi, w = p - vi;
+      vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+      d = min(d, dot(b, b));
+      bvec3 c = bvec3(p.y >= vi.y, p.y < vj.y, e.x * w.y > e.y * w.x);
+      if (all(c) || all(not(c))) s = -s;
+    }
+    float bolt(vec2 p) {
+      vec2 a = vec2(.150, .5), b = vec2(.361, .5), c = vec2(.107, .028), d = vec2(.190, .028);
+      vec2 e = vec2(-.153, -.5), f = vec2(-.361, -.5), g = vec2(-.114, -.028), h = vec2(-.196, -.028);
+      float m = 1e5, s = 1.0;
+      edge(p, a, h, m, s); edge(p, b, a, m, s); edge(p, c, b, m, s); edge(p, d, c, m, s);
+      edge(p, e, d, m, s); edge(p, f, e, m, s); edge(p, g, f, m, s); edge(p, h, g, m, s);
+      return s * sqrt(m);
     }
 
     void main() {
       vec2 uv = gl_FragCoord.xy / uRes;
       float aspect = uRes.x / uRes.y;
-      vec2 p = vec2(uv.x * aspect, uv.y) * 1.05;
-      vec2 m = vec2(uMouse.x * aspect, uMouse.y) * 1.05;
-      float t = uTime * 0.06;
+      vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+      float t = uTime * 0.22;
 
-      // the pointer pulls the silk toward it and twists it around itself
-      vec2 toM = p - m;
-      float fall = exp(-dot(toM, toM) * 5.0) * uMouseForce;
-      float ang = fall * 1.6;
-      mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-      p = m + rot * toM * (1.0 - 0.35 * fall);
+      // the gradient runs corner to corner like the logo, and drifts like fabric
+      float wave = sin(p.x * 2.3 + p.y * 1.4 + t) * 0.055
+                 + sin(p.y * 3.1 - p.x * 1.7 - t * 1.3) * 0.045
+                 + sin((p.x + p.y) * 4.6 + t * 0.8) * 0.02;
+      vec2 m = vec2((uMouse.x - 0.5) * aspect, uMouse.y - 0.5);
+      float near = exp(-dot(p - m, p - m) * 5.0) * 0.12;
+      float d = uv.x * 0.5 + uv.y * 0.5 + wave + near;
+      float narrow = 1.0 - smoothstep(0.6, 1.1, aspect);
+      // phones: text spans the full width, so keep the bright end up in the corner
+      d -= mix(0.20 * uEnd, 0.17 + 0.25 * uEnd, narrow);
+      vec3 col = ramp(d);
 
-      // domain warping gives the flowing, folded look
-      vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
-      vec2 r = vec2(fbm(p + 3.5 * q + vec2(1.7, 9.2) + t * 1.4), fbm(p + 3.5 * q + vec2(8.3, 2.8) - t * 1.2));
-      float f = fbm(p + 3.0 * r);
+      // the bolt
+      float size = mix(0.76, 0.31, narrow);
+      vec2 center = mix(vec2(aspect * 0.27, -0.055), vec2(aspect * 0.14, 0.255), narrow);
+      center += (uMouse - 0.5) * vec2(0.05, 0.03);
+      center = mix(center, vec2(0.0), smoothstep(0.0, 0.7, uZoom));
+      float grow = size * pow(42.0, uZoom * uZoom * (0.6 + 0.4 * uZoom));
+      vec2 q = (p - center) / grow;
+      float sd = bolt(q) * grow;
+      float px = 1.0 / uRes.y;
+      float inside = 1.0 - smoothstep(-px, px, sd);
+      // the strike runs from the top corner to the bottom one
+      inside *= step(0.52 - uIntro * 1.04, q.y) * step(0.001, uIntro) * (1.0 - step(0.001, uEnd));
 
-      // base: deep night, with navy and blue rivers
-      vec3 col = mix(NIGHT, DEEP, smoothstep(0.1, 0.6, f));
-      col = mix(col, NAVY, smoothstep(0.35, 0.8, f * length(q)) * 0.9);
-      col = mix(col, SKY, smoothstep(0.55, 0.95, r.x) * 0.55);
+      // ribbed glass: each flute bends the gradient, and the colours run the other way
+      float flute = fract(q.x * 13.0 + 0.5) - 0.5;
+      float glass = 1.12 - (d + flute * 0.34 + q.y * 0.10);
+      vec3 inner = ramp(glass);
+      inner += (0.5 - abs(flute)) * 0.10;
+      inner += exp(sd * 60.0) * 0.16;
+      inner = mix(inner, CREAM, max(smoothstep(0.12, 0.55, uZoom), uFlash));
 
-      // like the logo: the sunrise lives toward the upper right, and grows as you scroll
-      float diag = clamp(uv.x * 0.6 + uv.y * 0.55 - 0.15 + uScroll * 0.35, 0.0, 1.2);
-      float warm = smoothstep(0.3, 0.95, diag);
-      col = mix(col, TEAL, smoothstep(0.42, 0.8, r.y) * (0.45 + 0.5 * warm));
-      col = mix(col, SAGE, smoothstep(0.5, 0.85, f) * warm * 0.8);
-      col = mix(col, DAWN, smoothstep(0.45, 0.85, f * r.x * 1.7) * warm);
+      // warm light spills out of the bolt
+      col += AMBER * exp(-max(sd, 0.0) * 7.0) * (0.10 * uIntro + 0.5 * uFlash) * (1.0 - uEnd) * (1.0 - uZoom);
 
-      // silk sheen along the folds
-      float sheen = pow(1.0 - abs(f * 2.0 - 1.0), 6.0);
-      col += sheen * mix(TEAL, DAWN, warm) * 0.18;
-
-      // light gathers under the pointer
-      col += fall * mix(TEAL, DAWN, 0.4) * 0.12;
-
-      // keep the left side calm and dark enough for text
-      col *= 0.55 + 0.45 * smoothstep(0.15, 0.85, uv.x * 0.8 + uv.y * 0.4);
-      col = mix(col, NIGHT, 0.08);
-
-      gl_FragColor = vec4(col, 1.0);
+      // fine grain hides banding; it must vanish when the screen is pure cream
+      float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      col += grain * 0.022;
+      gl_FragColor = vec4(mix(col, inner, inside), 1.0);
     }`;
 
   const compile = (type, src) => {
@@ -107,64 +106,56 @@ function run() {
     gl.attachShader(prog, compile(gl.VERTEX_SHADER, vert));
     gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag));
     gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   } catch (err) {
-    console.warn('Background shader failed:', err);
-    document.documentElement.classList.remove('has-fluid');
+    console.warn('Background could not start:', err);
     canvas.remove();
     return;
   }
   gl.useProgram(prog);
-
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a');
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const u = Object.fromEntries(['uRes', 'uMouse', 'uTime', 'uIntro', 'uZoom', 'uEnd', 'uFlash'].map((n) => [n, gl.getUniformLocation(prog, n)]));
 
-  const u = (n) => gl.getUniformLocation(prog, n);
-  const uRes = u('uRes'), uTime = u('uTime'), uMouse = u('uMouse'), uForce = u('uMouseForce'), uScroll = u('uScroll');
+  const small = innerWidth < 760;
+  const mouse = { x: 0.6, y: 0.5 }, soft = { x: 0.6, y: 0.5 };
+  if (!reduced) addEventListener('pointermove', (e) => {
+    mouse.x = e.clientX / innerWidth;
+    mouse.y = 1 - e.clientY / innerHeight;
+  }, { passive: true });
 
-  // Smooth gradients do not need full resolution: render small, let CSS stretch it
-  const QUALITY = LIGHT ? 0.22 : 0.4;
+  function draw(now) {
+    soft.x += (mouse.x - soft.x) * 0.05;
+    soft.y += (mouse.y - soft.y) * 0.05;
+    gl.uniform2f(u.uRes, canvas.width, canvas.height);
+    gl.uniform2f(u.uMouse, soft.x, soft.y);
+    gl.uniform1f(u.uTime, now / 1000);
+    gl.uniform1f(u.uIntro, state.intro);
+    gl.uniform1f(u.uZoom, state.zoom);
+    gl.uniform1f(u.uEnd, state.end);
+    gl.uniform1f(u.uFlash, state.flash);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
   function resize() {
-    canvas.width = Math.max(1, Math.round(innerWidth * QUALITY));
-    canvas.height = Math.max(1, Math.round(innerHeight * QUALITY));
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uRes, canvas.width, canvas.height);
+    const scale = Math.min(devicePixelRatio || 1, small ? 1.25 : 1.5);
+    const w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
+    if (w === canvas.width && h === canvas.height) return;
+    canvas.width = w;
+    canvas.height = h;
+    gl.viewport(0, 0, w, h);
+    draw(performance.now());
   }
   resize();
   addEventListener('resize', resize);
+  state.ready = true;
+  state.draw = () => draw(performance.now());
+  root.classList.add('has-scene');
 
-  const mouse = { x: 0.7, y: 0.6 }, smooth = { x: 0.7, y: 0.6 };
-  let force = 0, lastMove = -1e9;
-  addEventListener('pointermove', (e) => {
-    mouse.x = e.clientX / innerWidth;
-    mouse.y = 1 - e.clientY / innerHeight;
-    lastMove = performance.now();
-  });
-
-  const start = performance.now();
-  let scrollSmooth = 0;
-  const FRAME_MS = LIGHT ? 1000 / 30 : 0; // 30 fps is plenty for slow-moving silk
-  let lastDraw = 0;
-  function frame(now) {
-    if (!reduced) requestAnimationFrame(frame);
-    now = now || performance.now();
-    if (now - lastDraw < FRAME_MS) return;
-    lastDraw = now;
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-    scrollSmooth += (scrollY / maxScroll - scrollSmooth) * 0.05;
-    smooth.x += (mouse.x - smooth.x) * 0.06;
-    smooth.y += (mouse.y - smooth.y) * 0.06;
-    const moving = performance.now() - lastMove < 1500;
-    force += ((moving ? 1 : 0.25) - force) * 0.04;
-
-    gl.uniform1f(uTime, (now - start) / 1000);
-    gl.uniform2f(uMouse, smooth.x, smooth.y);
-    gl.uniform1f(uForce, force);
-    gl.uniform1f(uScroll, scrollSmooth);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-  }
-  requestAnimationFrame(frame);
-}
+  if (!reduced) (function loop(now) {
+    requestAnimationFrame(loop);
+    if (!state.covered) draw(now || 0); // no work while solid sections hide the canvas
+  })();
+})();
